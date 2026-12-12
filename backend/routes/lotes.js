@@ -43,36 +43,32 @@ router.post('/', async (req, res) => {
 
 // Endpoint PUT: Mover mercadería de Bodega a Almacén
 router.put('/:id/mover', async (req, res) => {
+  const loteId = Number(req.params.id);
+  const { cantidad_a_mover } = req.body ?? {};
+  if (!Number.isSafeInteger(loteId) || loteId <= 0 || loteId > 2_147_483_647
+      || !Number.isSafeInteger(cantidad_a_mover) || cantidad_a_mover <= 0
+      || cantidad_a_mover > 2_147_483_647) {
+    return res.status(400).json({ error: "Indica un lote válido y una cantidad entera positiva." });
+  }
+
   try {
-    // El ID del lote viene en la URL, la cantidad a mover viene en el body
-    const loteId = parseInt(req.params.id);
-    const { cantidad_a_mover } = req.body;
-
-    // 1. Buscamos el lote en la base de datos
-    const loteActual = await prisma.lote.findUnique({
-      where: { id: loteId }
-    });
-
-    if (!loteActual) {
-      return res.status(404).json({ error: "Lote no encontrado" });
-    }
-
-    // 2. Validamos que haya suficiente stock en bodega
-    if (cantidad_a_mover > loteActual.stock_bodega) {
-      return res.status(400).json({ error: "No hay suficiente stock en bodega para mover" });
-    }
-
-    // 3. Hacemos la actualización matemática
     const loteActualizado = await prisma.lote.update({
-      where: { id: loteId },
+      where: { id: loteId, stock_bodega: { gte: cantidad_a_mover } },
       data: {
-        stock_bodega: loteActual.stock_bodega - cantidad_a_mover, // Restamos de bodega
-        stock_almacen: loteActual.stock_almacen + cantidad_a_mover // Sumamos al almacén
+        stock_bodega: { decrement: cantidad_a_mover },
+        stock_almacen: { increment: cantidad_a_mover }
       }
     });
 
     res.json({ mensaje: "Movimiento exitoso", lote: loteActualizado });
   } catch (error) {
+    if (error.code === 'P2025') {
+      const lote = await prisma.lote.findUnique({ where: { id: loteId }, select: { id: true } });
+      if (!lote) {
+        return res.status(404).json({ error: "Lote no encontrado" });
+      }
+      return res.status(400).json({ error: "No hay suficiente stock en bodega para mover" });
+    }
     console.error(error);
     res.status(500).json({ error: "Error al mover el stock" });
   }
