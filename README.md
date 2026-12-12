@@ -32,7 +32,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Abre [la interfaz local](http://localhost:4321). En desarrollo usa la API en `http://localhost:3000`. Si la API se ejecuta en otra dirección, configura `PUBLIC_API_URL` antes de iniciar o compilar la interfaz. El proceso de la API lee `PORT` de su entorno.
+Abre [la interfaz local](http://localhost:4321). En desarrollo usa la API en `http://localhost:3000`. Si la API se ejecuta en otra dirección, configura `PUBLIC_API_URL` antes de iniciar o compilar la interfaz. Para usar un archivo `.env` en el backend, cópialo de `.env.example` y arranca con `node --env-file=.env index.js`.
 
 ## Recorrido de prueba
 

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "nodemon index.js",
     "start": "node index.js",
-    "db:setup": "prisma generate && prisma db push --skip-generate",
+    "db:setup": "prisma generate && node prisma/crear-archivo-local.mjs && prisma db push --skip-generate",
     "demo:seed": "node prisma/demo.mjs"
   },
   "keywords": [],
