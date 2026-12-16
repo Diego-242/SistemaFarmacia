@@ -34,3 +34,8 @@ pnpm-debug.log*
 
 # vscode
 .vscode/
+
+# asistentes de IA
+.agents/
+.claude/
+.windsurf/

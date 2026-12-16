@@ -3,29 +3,55 @@ import prisma from "../db.js";
 
 const router = Router();
 
+class ErrorDeVenta extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function enteroPrisma(valor, minimo) {
+  return Number.isInteger(valor) && valor >= minimo && valor <= 2_147_483_647;
+}
+
 // Endpoint POST: Generar una nueva venta
 router.post("/", async (req, res) => {
-  try {
-    // Recibimos la cédula del cliente y una lista de los artículos que va a comprar
-    const { cliente_cedula, articulos } = req.body;
+  const { cliente_cedula, articulos, puntos_a_usar: puntosAUsar = 0 } = req.body ?? {};
+  if (typeof cliente_cedula !== "string" || !cliente_cedula
+      || !Array.isArray(articulos) || articulos.length === 0 || !enteroPrisma(puntosAUsar, 0)) {
+    return res.status(400).json({ error: "Indica el cliente, los artículos y una cantidad válida de puntos." });
+  }
 
+  const cantidadesPorLote = new Map();
+  for (const articulo of articulos) {
+    if (!enteroPrisma(articulo?.lote_id, 1) || !enteroPrisma(articulo?.cantidad, 1)) {
+      return res.status(400).json({ error: "Cada artículo debe indicar un lote y una cantidad entera positiva." });
+    }
+    const cantidadTotal = (cantidadesPorLote.get(articulo.lote_id) ?? 0) + articulo.cantidad;
+    if (!enteroPrisma(cantidadTotal, 1)) {
+      return res.status(400).json({ error: "La cantidad total del lote supera el límite admitido." });
+    }
+    cantidadesPorLote.set(articulo.lote_id, cantidadTotal);
+  }
+
+  try {
     let subtotal = 0;
     const detallesParaGuardar = [];
 
     // 1. Verificamos que haya stock en el almacén para cada producto
-    for (const articulo of articulos) {
+    for (const [lote_id, cantidad] of cantidadesPorLote) {
       const lote = await prisma.lote.findUnique({
-        where: { id: articulo.lote_id },
+        where: { id: lote_id },
       });
 
       if (!lote) {
         return res
           .status(404)
-          .json({ error: `El lote ${articulo.lote_id} no existe.` });
+          .json({ error: `El lote ${lote_id} no existe.` });
       }
 
       // Si no hay suficiente en el almacén (vitrina)
-      if (lote.stock_almacen < articulo.cantidad) {
+      if (lote.stock_almacen < cantidad) {
         // Verificamos si hay en bodega para "salvar" la venta
         if (lote.stock_bodega > 0) {
           return res.status(400).json({
@@ -34,19 +60,19 @@ router.post("/", async (req, res) => {
         } else {
           // No hay en almacén y la bodega también está vacía
           return res.status(400).json({
-            error: `Stock totalmente agotado. No hay en Almacén ni en Bodega para el lote ${articulo.lote_id}.`,
+            error: `Existencias insuficientes para el lote ${lote_id}.`,
           });
         }
       }
 
       // Calculamos cuánto cuesta llevar x cantidad de este producto
-      const totalLinea = lote.precio_venta * articulo.cantidad;
+      const totalLinea = lote.precio_venta * cantidad;
       subtotal += totalLinea;
 
       // Preparamos el detalle para la factura
       detallesParaGuardar.push({
         lote_id: lote.id,
-        cantidad: articulo.cantidad,
+        cantidad,
         precio_unitario: lote.precio_venta,
       });
     }
@@ -59,7 +85,6 @@ router.post("/", async (req, res) => {
     // --- NUEVO: LÓGICA DE CANJE DE PUNTOS ---
     // Si el frontend envía 'puntos_a_usar', los convertimos en dinero (Ej: 10 puntos = $1.00)
     let descuento_puntos = 0;
-    const puntosAUsar = req.body.puntos_a_usar || 0;
 
     if (puntosAUsar > 0) {
       descuento_puntos = puntosAUsar * 0.1; // Cada punto vale 10 centavos
@@ -72,8 +97,14 @@ router.post("/", async (req, res) => {
     const nuevaFactura = await prisma.$transaction(async (tx) => {
       // A. Buscar al cliente para saber qué plan tiene
       const cliente = await tx.cliente.findUnique({
-        where: { cedula: cliente_cedula },
+        where: { cedula: cliente_cedula, deletedAt: null },
       });
+      if (!cliente) {
+        throw new ErrorDeVenta(404, "Cliente no encontrado.");
+      }
+      if (puntosAUsar > 0 && (cliente.plan === "NINGUNO" || puntosAUsar > cliente.puntos)) {
+        throw new ErrorDeVenta(400, "El cliente no dispone de esos puntos.");
+      }
 
       // B. Crear la factura (ahora incluimos el descuento por puntos)
       const factura = await tx.factura.create({
@@ -90,12 +121,8 @@ router.post("/", async (req, res) => {
       // C. Descontar el stock del almacén
       for (const det of detallesParaGuardar) {
 
-        const loteVendido = await tx.lote.findUnique({
-          where: { id: det.lote_id },
-        });
-
-        await tx.lote.update({
-          where: { id: det.lote_id },
+        const loteVendido = await tx.lote.update({
+          where: { id: det.lote_id, stock_almacen: { gte: det.cantidad } },
           data: { stock_almacen: { decrement: det.cantidad } },
         });
 
@@ -138,6 +165,12 @@ router.post("/", async (req, res) => {
 
     res.status(201).json(nuevaFactura);
   } catch (error) {
+    if (error instanceof ErrorDeVenta) {
+      return res.status(error.status).json({ error: error.message });
+    }
+    if (["P1008", "P2025", "P2028", "P2034"].includes(error.code)) {
+      return res.status(409).json({ error: "El inventario pudo cambiar mientras procesabas la venta. Actualiza e inténtalo de nuevo." });
+    }
     console.error(error);
     res.status(500).json({ error: "Error al procesar la factura" });
   }

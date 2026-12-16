@@ -31,6 +31,7 @@ app.use('/api/pedidos', pedidosRoutes);
 
 // Levantar el servidor
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, '0.0.0.0', () => {
+const HOST = process.env.HOST || '0.0.0.0';
+app.listen(PORT, HOST, () => {
   console.log(`🚀 Servidor backend activo en http://localhost:${PORT}`);
 });
