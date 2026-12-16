@@ -2,6 +2,13 @@
 
 Prototipo web de gestión de una farmacia. Agrupa el catálogo, inventario por lotes, compras, pedidos, clientes y ventas. El inventario distingue el stock de bodega del stock disponible para vender en almacén.
 
+## Qué resuelve
+
+- **Ventas consistentes:** la factura y el descuento de existencias se confirman en una misma transacción. Si no alcanza el stock de almacén, la venta se rechaza.
+- **Inventario por lotes:** cada lote guarda su caducidad, precio y existencias en bodega y almacén.
+- **Puntos de fidelidad:** el canje valida que el cliente tenga plan y saldo suficiente.
+- **Historial conservado:** clientes, productos y proveedores usan borrado lógico.
+
 | Componente | Tecnología | Carpeta |
 | --- | --- | --- |
 | Interfaz web | Astro, Tailwind CSS, adaptador Node | `frontend/` |
@@ -10,7 +17,7 @@ Prototipo web de gestión de una farmacia. Agrupa el catálogo, inventario por l
 
 ## Ejecutar en local
 
-Requiere Node.js 22.12 o posterior y pnpm. Abre dos terminales en la raíz del repositorio.
+Requiere Node.js 22.12 o posterior y pnpm 12. Abre dos terminales en la raíz del repositorio.
 
 En la primera terminal, instala y arranca la API:
 
